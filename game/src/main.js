@@ -1,11 +1,11 @@
-// Entrypoint wiring canvas, audio synth, input controller, menu/finish interactions,
-// URL shot presets (?shot=cover|grid|finish|variety), and fixed-timestep loop.
+// Entrypoint wiring 1280x800 canvas, WebAudio synth, keyboard+mouse input,
+// menu/finish interactions, URL shot presets (?shot=cover|grid|item|finish), and 60Hz loop.
 
 import { CANVAS_H, CANVAS_W } from './config.js';
 import { CIRCUITS } from './data/circuits.js';
 import { createAudioSynth } from './audio/synth.js';
 import { createInputController } from './input.js';
-import { createGameState, loadTrackAndRace } from './state.js';
+import { createGameState, loadRace } from './sim/raceState.js';
 import { renderFrame, startGameLoop } from './loop.js';
 import { buildFinishHitboxes, buildMenuHitboxes, hitTest } from './ui/menus.js';
 import { applyShotPreset } from './capture/shots.js';
@@ -29,7 +29,7 @@ function announce(msg) {
 }
 
 function startSelectedRace() {
-  loadTrackAndRace(state, state.selectedCircuitIndex, state.selectedReverse, state.selectedKartIndex, {
+  loadRace(state, state.selectedCircuitIndex, state.selectedReverse, state.selectedKartIndex, {
     mode: 'countdown',
     seed: state.seed,
   });
@@ -41,10 +41,10 @@ function handleMenuClick(x, y) {
   for (const box of buildMenuHitboxes()) {
     if (!hitTest(box, x, y)) continue;
     if (box.action === 'selectCircuit') {
-      loadTrackAndRace(state, box.index, state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
+      loadRace(state, box.index, state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
       announce(`Selected circuit ${CIRCUITS[box.index].name}`);
     } else if (box.action === 'setReverse') {
-      loadTrackAndRace(state, state.selectedCircuitIndex, box.value, state.selectedKartIndex, { mode: 'menu' });
+      loadRace(state, state.selectedCircuitIndex, box.value, state.selectedKartIndex, { mode: 'menu' });
       announce(`Layout set to ${box.value ? 'Reverse' : 'Forward'}`);
     } else if (box.action === 'selectKart') {
       state.selectedKartIndex = box.index;
@@ -58,39 +58,33 @@ function handleMenuClick(x, y) {
 function handleFinishClick(x, y) {
   for (const box of buildFinishHitboxes()) {
     if (!hitTest(box, x, y)) continue;
-    if (box.action === 'rematch') {
-      startSelectedRace();
-    } else if (box.action === 'nextCircuit') {
-      const nextIdx = (state.selectedCircuitIndex + 1) % CIRCUITS.length;
-      loadTrackAndRace(state, nextIdx, state.selectedReverse, state.selectedKartIndex, { mode: 'countdown' });
+    if (box.action === 'rematch') startSelectedRace();
+    else if (box.action === 'nextCircuit') {
+      loadRace(state, (state.selectedCircuitIndex + 1) % CIRCUITS.length, state.selectedReverse, state.selectedKartIndex, { mode: 'countdown' });
     } else if (box.action === 'menu') {
-      loadTrackAndRace(state, state.selectedCircuitIndex, state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
+      loadRace(state, state.selectedCircuitIndex, state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
     }
     return;
   }
 }
 
 const input = createInputController(canvas, {
-  onFirstGesture() {
-    audio.unlock();
-  },
+  onFirstGesture() { audio.unlock(); },
   onMuteToggle() {
     const m = audio.toggleMute();
     announce(m ? 'Audio muted' : 'Audio enabled');
   },
   onConfirm() {
-    if (state.mode === 'menu' || state.mode === 'finished') {
-      startSelectedRace();
-    }
+    if (state.mode === 'menu' || state.mode === 'finished') startSelectedRace();
   },
   onBack() {
     if (state.mode !== 'menu') {
-      loadTrackAndRace(state, state.selectedCircuitIndex, state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
+      loadRace(state, state.selectedCircuitIndex, state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
     }
   },
   onToggleReverse() {
     if (state.mode === 'menu') {
-      loadTrackAndRace(state, state.selectedCircuitIndex, !state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
+      loadRace(state, state.selectedCircuitIndex, !state.selectedReverse, state.selectedKartIndex, { mode: 'menu' });
     }
   },
   onClick(x, y) {
@@ -100,8 +94,8 @@ const input = createInputController(canvas, {
 });
 
 if (shotName) {
-  applyShotPreset(state, shotName, (circuitIdx, reverse, kartIdx) => {
-    loadTrackAndRace(state, circuitIdx, reverse, kartIdx, { mode: 'racing', seed });
+  applyShotPreset(state, shotName, (cIdx, rev, kIdx) => {
+    loadRace(state, cIdx, rev, kIdx, { mode: 'racing', seed });
   });
   renderFrame(ctx, state, { x: -1, y: -1 });
 }

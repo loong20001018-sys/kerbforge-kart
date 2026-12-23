@@ -1,36 +1,51 @@
-// Fixed-timestep simulation loop (60Hz) and single-frame sculpted diorama compositor.
+// Fixed-timestep 60Hz simulation loop and pseudo-3D chase-camera frame compositor.
 
 import { CANVAS_H, CANVAS_W, FIXED_DT } from './config.js';
-import { drawCornerLabels, drawStaticTrack } from './track/renderer.js';
-import { stepRaceSimulation } from './sim/race.js';
-import { drawWorldFxOverKarts, drawWorldFxUnderKarts } from './render/fx.js';
-import { drawKarts } from './render/karts.js';
-import { drawHud } from './render/hud.js';
+import { computeCamera } from './road/projector.js';
+import { drawSkyline } from './render/skyline.js';
+import { projectAndDrawRoad } from './render/roadRenderer.js';
+import { drawRoadsideAndEntities } from './render/roadside.js';
+import { drawPlayerKart } from './render/kartSprite.js';
+import { drawParticlesAndSpeedLines } from './render/particles.js';
+import { stepRaceSimulation } from './sim/raceState.js';
+import { drawHud } from './ui/hud.js';
 import { drawFinishOverlay, drawMenuScreen } from './ui/menus.js';
 
 export function renderFrame(ctx, state, hover) {
+  const player = state.karts.find((k) => k.isPlayer) || state.karts[0];
+  const boostKick = player && (player.jetTimer > 0 ? 1.0 : player.boostTimer > 0 ? 0.55 : 0);
+  const cam = computeCamera(state.track, player, boostKick);
+
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // 1. Static sculpted track diorama (from offscreen cache when available)
-  if (state.track.staticCanvas) {
-    ctx.drawImage(state.track.staticCanvas, 0, 0);
-  } else {
-    drawStaticTrack(ctx, state.track);
+  // Apply subtle bank roll tilt around screen center when carving high on a banked wall
+  ctx.save();
+  if (Math.abs(cam.bankRoll) > 0.002) {
+    ctx.translate(CANVAS_W * 0.5, CANVAS_H * 0.5);
+    ctx.rotate(cam.bankRoll);
+    ctx.scale(1.045, 1.045);
+    ctx.translate(-CANVAS_W * 0.5, -CANVAS_H * 0.5);
   }
 
-  // 2. Under-kart world FX (tar slicks, glowing exit crates, expanding pulse rings)
-  drawWorldFxUnderKarts(ctx, state);
+  // 1. Saturated arcade sky, sun, parallax clouds & layered mountain/hill skyline
+  const approxHorizon = Math.round(CANVAS_H * 0.46);
+  drawSkyline(ctx, state.track.circuit, state.skyOffset, approxHorizon);
 
-  // 3. All 8 chunky enamel karts with Temper pips & active item shields/flames
-  drawKarts(ctx, state);
+  // 2. Segmented pseudo-3D road, tilted banked asphalt, glowing bank walls, apex shortcuts
+  const { visible } = projectAndDrawRoad(ctx, state, cam);
 
-  // 4. Over-kart world FX (bolts, magnet beams, drift sparks, forge rings, confetti)
-  drawWorldFxOverKarts(ctx, state);
+  // 3. Back-to-front depth-scaled roadside scenery, grandstands, gantry, crates, bolts & rival karts
+  drawRoadsideAndEntities(ctx, state, visible, cam);
 
-  // 4b. Corner name plaques render above VFX layer for zero occlusion
-  drawCornerLabels(ctx, state.track.zones);
+  ctx.restore();
 
-  // 5. Mode-appropriate HUD / Menu / Finish Results
+  // 4. Screen-space drift smoke, bank sparks, boost speed lines & finish confetti
+  drawParticlesAndSpeedLines(ctx, state);
+
+  // 5. Huge rear-3/4 player kart bottom-center
+  drawPlayerKart(ctx, state, cam);
+
+  // 6. Arcade HUD / Menu / Finish Overlay
   if (state.mode === 'menu') {
     drawMenuScreen(ctx, state, hover);
   } else {
@@ -42,7 +57,7 @@ export function renderFrame(ctx, state, hover) {
 }
 
 export function startGameLoop(ctx, state, input) {
-  let accumulator = 0;
+  let acc = 0;
   let lastTs = performance.now();
   let rafId = 0;
 
@@ -51,14 +66,13 @@ export function startGameLoop(ctx, state, input) {
     lastTs = ts;
 
     if (!state.paused && state.mode !== 'menu') {
-      accumulator += dt;
-      while (accumulator >= FIXED_DT) {
+      acc += dt;
+      while (acc >= FIXED_DT) {
         const ctrl = input.sampleControl();
         stepRaceSimulation(state, ctrl, FIXED_DT);
-        accumulator -= FIXED_DT;
+        acc -= FIXED_DT;
       }
     } else {
-      // Drain queued inputs when paused/in menu
       input.sampleControl();
     }
 
@@ -66,9 +80,7 @@ export function startGameLoop(ctx, state, input) {
     rafId = requestAnimationFrame(tick);
   }
 
-  // Immediate first render so deterministic screenshot tools capture frame 0 cleanly
   renderFrame(ctx, state, input.hover);
   rafId = requestAnimationFrame(tick);
-
   return () => cancelAnimationFrame(rafId);
 }

@@ -1,238 +1,229 @@
-// Interactive sunlit-enamel Menu (12 circuits, Forward/Reverse, 8 karts, START RACE)
-// and Finish Results overlay (place, times, forge telemetry, REMATCH / NEXT / MENU).
+// Interactive saturated-arcade Menu (8 banked circuits, Forward/Reverse = 16 layouts,
+// 8 karts, START RACE) and non-occluding Finish Standings card (never covers player kart!).
 
 import { CANVAS_H, CANVAS_W, FONT_DISPLAY, FONT_MONO, HOOK_LINE, PALETTE, SHORT_TITLE } from '../config.js';
 import { CIRCUITS } from '../data/circuits.js';
 import { KARTS } from '../data/karts.js';
-import { SURFACES } from '../data/surfaces.js';
-import { drawEnamelCard, formatTime } from '../render/hud.js';
-import { roundRect } from '../track/renderer.js';
+import { roundBox } from '../render/kartSprite.js';
+import { drawPanel, formatTime } from './hud.js';
 
 export function buildMenuHitboxes() {
   const boxes = [];
+  // 8 banked circuits (2 columns x 4 rows on left side)
   CIRCUITS.forEach((_, i) => {
-    boxes.push({ action: 'selectCircuit', index: i, x: 48 + (i % 4) * 206, y: 176 + Math.floor(i / 4) * 118, w: 192, h: 104 });
+    boxes.push({ action: 'selectCircuit', index: i, x: 46 + (i % 2) * 324, y: 186 + Math.floor(i / 2) * 104, w: 310, h: 90 });
   });
-  boxes.push({ action: 'setReverse', value: false, x: 886, y: 176, w: 168, h: 42 });
-  boxes.push({ action: 'setReverse', value: true, x: 1064, y: 176, w: 168, h: 42 });
+  // Forward / Reverse layout toggle (16 layouts)
+  boxes.push({ action: 'setReverse', value: false, x: 726, y: 186, w: 244, h: 46 });
+  boxes.push({ action: 'setReverse', value: true, x: 984, y: 186, w: 244, h: 46 });
+  // 8 karts (2 columns x 4 rows on right side)
   KARTS.forEach((_, i) => {
-    boxes.push({ action: 'selectKart', index: i, x: 886 + (i % 2) * 178, y: 256 + Math.floor(i / 2) * 64, w: 168, h: 54 });
+    boxes.push({ action: 'selectKart', index: i, x: 726 + (i % 2) * 258, y: 274 + Math.floor(i / 2) * 68, w: 244, h: 58 });
   });
-  boxes.push({ action: 'startRace', x: 886, y: 540, w: 346, h: 68 });
+  // Primary START RACE CTA
+  boxes.push({ action: 'startRace', x: 726, y: 556, w: 502, h: 66 });
   return boxes;
 }
 
 export function buildFinishHitboxes() {
   const cx = CANVAS_W * 0.5;
   return [
-    { action: 'rematch', x: cx - 294, y: 488, w: 184, h: 46 },
-    { action: 'nextCircuit', x: cx - 92, y: 488, w: 184, h: 46 },
-    { action: 'menu', x: cx + 110, y: 488, w: 184, h: 46 },
+    { action: 'rematch', x: cx - 306, y: 460, w: 192, h: 46 },
+    { action: 'nextCircuit', x: cx - 96, y: 460, w: 192, h: 46 },
+    { action: 'menu', x: cx + 114, y: 460, w: 192, h: 46 },
   ];
 }
 
 export function drawMenuScreen(ctx, state, hover) {
   ctx.save();
-  ctx.fillStyle = 'rgba(243,237,224,0.91)';
+  ctx.fillStyle = 'rgba(10, 22, 46, 0.78)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(18, 18, CANVAS_W - 36, CANVAS_H - 36);
 
-  drawEnamelCard(ctx, 48, 36, CANVAS_W - 96, 114, PALETTE.cream, PALETTE.ink);
-  ctx.fillStyle = PALETTE.vermilion;
-  ctx.fillRect(52, 40, 14, 106);
+  // Header Banner
+  drawPanel(ctx, 46, 28, CANVAS_W - 92, 118, PALETTE.panel, PALETTE.amber);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.fillRect(50, 32, 14, 110);
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = `900 40px ${FONT_DISPLAY}`;
-  ctx.fillText(SHORT_TITLE, 82, 84);
-  ctx.fillStyle = PALETTE.cobalt;
-  ctx.font = `900 13.5px ${FONT_DISPLAY}`;
-  ctx.fillText('12 CIRCUITS · 24 LAYOUTS · 96 NAMED CORNERS · 6 TIERED ITEMS · 8 KARTS', 82, 108);
-  ctx.fillStyle = PALETTE.slate;
-  ctx.font = `700 13.5px ${FONT_DISPLAY}`;
-  ctx.fillText(HOOK_LINE, 82, 132);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `900 42px ${FONT_DISPLAY}`;
+  ctx.fillText(SHORT_TITLE, 82, 76);
 
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = `900 14px ${FONT_DISPLAY}`;
-  ctx.fillText('SELECT CIRCUIT (12)', 48, 168);
-  ctx.fillText('LAYOUT DIRECTION (24)', 886, 168);
-  ctx.fillText('SELECT KART & DRIVER (8)', 886, 246);
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.font = `900 15px ${FONT_DISPLAY}`;
+  ctx.fillText('8 BANKED CIRCUITS · 16 LAYOUTS · 6 TIERED OVERDRIVE ITEMS · 8 KARTS', 82, 104);
+
+  ctx.fillStyle = '#E2E8F0';
+  ctx.font = `700 15px ${FONT_DISPLAY}`;
+  ctx.fillText(HOOK_LINE, 82, 130);
+
+  // Section titles
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = `900 15px ${FONT_DISPLAY}`;
+  ctx.fillText('SELECT BANKED CIRCUIT (8)', 46, 174);
+  ctx.fillText('LAYOUT DIRECTION (16)', 726, 174);
+  ctx.fillText('SELECT KART & DRIVER (8)', 726, 262);
 
   for (const box of buildMenuHitboxes()) {
     const isHover = hitTest(box, hover.x, hover.y);
     if (box.action === 'selectCircuit') {
-      drawCircuitCard(ctx, CIRCUITS[box.index], box, state.selectedCircuitIndex === box.index, isHover);
+      const c = CIRCUITS[box.index];
+      const sel = state.selectedCircuitIndex === box.index;
+      drawPanel(ctx, box.x, box.y, box.w, box.h, sel ? '#1D4ED8' : isHover ? PALETTE.panelLight : PALETTE.panel, sel ? PALETTE.gold : '#64748B');
+      // Vivid palette swatch bar
+      ctx.fillStyle = c.palette.skyMid;
+      ctx.fillRect(box.x + 12, box.y + 14, 14, 28);
+      ctx.fillStyle = c.palette.bankGlow;
+      ctx.fillRect(box.x + 12, box.y + 42, 14, 18);
+      ctx.fillStyle = c.palette.grassA;
+      ctx.fillRect(box.x + 12, box.y + 60, 14, 16);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 18px ${FONT_DISPLAY}`;
+      ctx.fillText(c.name, box.x + 38, box.y + 38);
+      ctx.fillStyle = sel ? PALETTE.gold : '#CBD5E1';
+      ctx.font = `700 14px ${FONT_DISPLAY}`;
+      ctx.fillText(c.subtitle, box.x + 38, box.y + 64);
     } else if (box.action === 'setReverse') {
       const sel = state.selectedReverse === box.value;
-      drawEnamelCard(ctx, box.x, box.y, box.w, box.h, sel ? PALETTE.cobalt : isHover ? PALETTE.boneLight : PALETTE.cream, PALETTE.ink);
-      ctx.fillStyle = sel ? PALETTE.cream : PALETTE.ink;
-      ctx.font = `900 14px ${FONT_DISPLAY}`;
+      drawPanel(ctx, box.x, box.y, box.w, box.h, sel ? PALETTE.amber : isHover ? PALETTE.panelLight : PALETTE.panel, sel ? '#FFFFFF' : '#64748B');
+      ctx.fillStyle = sel ? PALETTE.ink : '#FFFFFF';
+      ctx.font = `900 16px ${FONT_DISPLAY}`;
       ctx.textAlign = 'center';
-      ctx.fillText(box.value ? 'REVERSE (CCW)' : 'FORWARD (CW)', box.x + box.w * 0.5, box.y + 26);
+      ctx.fillText(box.value ? 'REVERSE LAYOUT' : 'FORWARD LAYOUT', box.x + box.w * 0.5, box.y + 29);
     } else if (box.action === 'selectKart') {
-      drawKartCard(ctx, KARTS[box.index], box, state.selectedKartIndex === box.index, isHover);
+      const k = KARTS[box.index];
+      const sel = state.selectedKartIndex === box.index;
+      drawPanel(ctx, box.x, box.y, box.w, box.h, sel ? '#1E3A8A' : isHover ? PALETTE.panelLight : PALETTE.panel, sel ? PALETTE.gold : '#64748B');
+      ctx.fillStyle = k.body;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      roundBox(ctx, box.x + 12, box.y + 11, 32, 36, 6);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = k.stripe;
+      ctx.fillRect(box.x + 25, box.y + 13, 6, 32);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 16px ${FONT_DISPLAY}`;
+      ctx.fillText(`${k.number} ${k.driver}`, box.x + 54, box.y + 28);
+      ctx.fillStyle = sel ? PALETTE.gold : '#94A3B8';
+      ctx.font = `700 14px ${FONT_DISPLAY}`;
+      ctx.fillText(k.team, box.x + 54, box.y + 48);
     } else if (box.action === 'startRace') {
-      drawEnamelCard(ctx, box.x, box.y, box.w, box.h, isHover ? '#E85334' : PALETTE.vermilion, PALETTE.ink);
-      ctx.fillStyle = PALETTE.cream;
-      ctx.font = `900 26px ${FONT_DISPLAY}`;
+      drawPanel(ctx, box.x, box.y, box.w, box.h, isHover ? '#FF6B1A' : '#FF5400', '#FFD43B');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 28px ${FONT_DISPLAY}`;
       ctx.textAlign = 'center';
       ctx.fillText('START RACE  ▶', box.x + box.w * 0.5, box.y + 43);
     }
   }
 
-  drawEnamelCard(ctx, 48, 634, CANVAS_W - 96, 122, PALETTE.cream, PALETTE.ink);
+  // Controls footer bar
+  drawPanel(ctx, 46, 646, CANVAS_W - 92, 118, PALETTE.panel, '#64748B');
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.vermilion;
-  ctx.font = `900 14px ${FONT_DISPLAY}`;
-  ctx.fillText('HOW TEMPER FORGING WORKS', 70, 662);
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = `700 13.5px ${FONT_DISPLAY}`;
-  ctx.fillText('1. Brake (S / Down) or Drift (Shift) BEFORE the chevron board & exit clean → Temper rises I → II → III.', 70, 688);
-  ctx.fillText('2. Grab glowing corner-exit crates to FORGE a weapon at your current Temper tier (forging spends 1 tier).', 70, 710);
-  ctx.fillStyle = PALETTE.cobalt;
-  ctx.font = `900 13px ${FONT_DISPLAY}`;
-  ctx.fillText('CONTROLS:  WASD / ARROWS Drive  ·  SHIFT Drift  ·  S / DOWN Brake  ·  SPACE Item  ·  M Mute  ·  ENTER Start', 70, 738);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.font = `900 16px ${FONT_DISPLAY}`;
+  ctx.fillText('HIGH BANK vs. LOW APEX', 70, 676);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 15px ${FONT_DISPLAY}`;
+  ctx.fillText('• Carve the glowing outer banked wall + hold SHIFT to charge SURGE I→II→III, then grab exit crates for Overdrive items.', 70, 704);
+  ctx.fillText('• Dive the dirt-chevron inner apex shortcut for shorter arc speed (zero Surge). Release SHIFT for Mini-Turbo!', 70, 728);
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.font = `900 15px ${FONT_DISPLAY}`;
+  ctx.fillText('CONTROLS:  WASD / ARROWS Drive  ·  SHIFT Drift / Mini-Turbo  ·  SPACE Fire Item  ·  M Mute  ·  ENTER Start', 70, 754);
   ctx.restore();
-}
-
-function drawCircuitCard(ctx, circuit, box, selected, hovered) {
-  const surface = SURFACES[circuit.surface];
-  drawEnamelCard(ctx, box.x, box.y, box.w, box.h, selected ? PALETTE.gold : hovered ? PALETTE.boneLight : PALETTE.cream, selected ? PALETTE.vermilion : PALETTE.ink);
-  ctx.save();
-  ctx.beginPath();
-  circuit.points.forEach((pt, idx) => {
-    const nx = box.x + 112 + ((pt[0] - 140) / 1000) * 68;
-    const ny = box.y + 16 + ((pt[1] - 140) / 530) * 46;
-    if (idx === 0) ctx.moveTo(nx, ny);
-    else ctx.lineTo(nx, ny);
-  });
-  ctx.closePath();
-  ctx.strokeStyle = surface.roadColor;
-  ctx.lineWidth = 5;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  ctx.strokeStyle = surface.kerbA;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = `900 13.5px ${FONT_DISPLAY}`;
-  ctx.fillText(circuit.name, box.x + 12, box.y + 26);
-  ctx.fillStyle = PALETTE.slate;
-  ctx.font = `700 10.5px ${FONT_DISPLAY}`;
-  ctx.fillText(circuit.subtitle, box.x + 12, box.y + 44);
-  ctx.fillStyle = surface.roadColor;
-  roundRect(ctx, box.x + 12, box.y + 68, 76, 22, 4);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.cream;
-  ctx.font = `800 10px ${FONT_DISPLAY}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(surface.name.toUpperCase(), box.x + 50, box.y + 83);
-}
-
-function drawKartCard(ctx, kart, box, selected, hovered) {
-  drawEnamelCard(ctx, box.x, box.y, box.w, box.h, selected ? PALETTE.ink : hovered ? PALETTE.boneLight : PALETTE.cream, PALETTE.ink);
-  ctx.fillStyle = kart.body;
-  ctx.strokeStyle = PALETTE.cream;
-  ctx.lineWidth = 2;
-  roundRect(ctx, box.x + 10, box.y + 11, 28, 32, 5);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = kart.stripe;
-  ctx.fillRect(box.x + 21, box.y + 13, 6, 28);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = selected ? PALETTE.cream : PALETTE.ink;
-  ctx.font = `900 13px ${FONT_DISPLAY}`;
-  ctx.fillText(`${kart.number} ${kart.driver}`, box.x + 46, box.y + 25);
-  ctx.fillStyle = selected ? PALETTE.gold : PALETTE.slateLight;
-  ctx.font = `700 10.5px ${FONT_DISPLAY}`;
-  ctx.fillText(kart.team, box.x + 46, box.y + 42);
 }
 
 export function drawFinishOverlay(ctx, state, hover) {
+  // Compact upper-frame standings card (y = 104..512) — NEVER covers the huge player kart at bottom-center!
   const player = state.karts.find((k) => k.isPlayer) || state.karts[0];
   const standings = state.standings.length ? state.standings : state.karts;
   const cx = CANVAS_W * 0.5;
-  const px = cx - 318;
-  const py = 144;
+  const w = 680;
+  const px = cx - w * 0.5;
 
   ctx.save();
-  drawEnamelCard(ctx, px, py, 636, 74, player.rank === 1 ? PALETTE.vermilion : PALETTE.cobalt, PALETTE.ink);
+  // Celebratory FINISH banner header
+  drawPanel(ctx, px, 102, w, 66, player.rank === 1 ? '#FF5400' : PALETTE.blue, '#FFD43B');
   ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `900 13px ${FONT_DISPLAY}`;
-  ctx.fillText(`${state.track.circuit.name.toUpperCase()} · ${state.track.reverse ? 'REVERSE' : 'FORWARD'} · CHECKERED FLAG`, cx, py + 23);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.font = `900 38px ${FONT_DISPLAY}`;
-  ctx.fillText(`FINISH · ${ordinal(player.rank)} PLACE`, cx, py + 60);
+  ctx.fillStyle = '#FFF9EB';
+  ctx.font = `900 36px ${FONT_DISPLAY}`;
+  ctx.fillText(`FINISH · ${ordinal(player.rank)} PLACE`, cx, 147);
 
-  drawEnamelCard(ctx, px, py + 82, 636, 250, 'rgba(250,246,236,0.96)', PALETTE.ink);
+  // Compact 2-column standings + lap times card (ends at y=448, leaving y=520..800 totally clear for player kart!)
+  drawPanel(ctx, px, 176, w, 272, 'rgba(16, 24, 40, 0.92)', '#FFFFFF');
+
+  // Left side: Player Lap Times & Bank Surge Summary
   const lx = px + 22;
-  const ly = py + 110;
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.vermilion;
-  ctx.font = `900 13px ${FONT_DISPLAY}`;
-  ctx.fillText('FORGE TELEMETRY', lx, ly);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.font = `900 15px ${FONT_DISPLAY}`;
+  ctx.fillText('RACE TELEMETRY', lx, 204);
 
-  const f = player.stats.itemsForged;
-  const rows = [
+  const f = player.stats.itemsByTier;
+  const stats = [
     ['TOTAL TIME', formatTime(player.finishTime < Infinity ? player.finishTime : state.raceTime)],
     ['BEST LAP', Number.isFinite(player.bestLapTime) ? formatTime(player.bestLapTime) : '--:--.--'],
-    ['EARLY / CLEAN', `${player.stats.earlyGrades} / ${player.stats.cleanGrades}  (LATE ${player.stats.lateGrades})`],
-    ['FORGED I / II / III', `${f[1] || 0}  /  ${f[2] || 0}  /  ${f[3] || 0}`],
+    ['SURGE UPGRADES', `${player.stats.surgeUpgrades}  (MINI-TURBOS ${player.stats.miniTurbos})`],
+    ['OVERDRIVE I/II/III', `${f[1] || 0} / ${f[2] || 0} / ${f[3] || 0}`],
   ];
-  rows.forEach(([k, v], idx) => {
-    const ry = ly + 30 + idx * 44;
-    ctx.fillStyle = PALETTE.slateLight;
-    ctx.font = `800 10.5px ${FONT_DISPLAY}`;
+  stats.forEach(([k, v], i) => {
+    const ry = 232 + i * 52;
+    ctx.fillStyle = '#93C5FD';
+    ctx.font = `800 14px ${FONT_DISPLAY}`;
     ctx.fillText(k, lx, ry);
-    ctx.fillStyle = PALETTE.ink;
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 18px ${FONT_MONO}`;
-    ctx.fillText(v, lx, ry + 20);
+    ctx.fillText(v, lx, ry + 22);
   });
 
-  ctx.fillStyle = 'rgba(30,36,43,0.16)';
-  ctx.fillRect(px + 294, py + 98, 2, 218);
+  // Divider
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.fillRect(px + 318, 192, 2, 240);
 
-  const rx = px + 314;
-  ctx.fillStyle = PALETTE.cobalt;
-  ctx.font = `900 13px ${FONT_DISPLAY}`;
-  ctx.fillText('RACE CLASSIFICATION (8 KARTS)', rx, ly);
+  // Right side: All 8 Karts Ranked Table (14px legible)
+  const rx = px + 336;
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.font = `900 15px ${FONT_DISPLAY}`;
+  ctx.fillText('STANDINGS (8 KARTS)', rx, 204);
 
   standings.slice(0, 8).forEach((k, idx) => {
-    const ry = ly + 24 + idx * 24;
+    const ry = 230 + idx * 27;
     if (k.isPlayer) {
-      ctx.fillStyle = 'rgba(242,193,78,0.42)';
-      roundRect(ctx, rx - 6, ry - 14, 304, 21, 4);
+      ctx.fillStyle = 'rgba(255, 183, 3, 0.28)';
+      roundBox(ctx, rx - 6, ry - 16, 330, 23, 4);
       ctx.fill();
     }
-    ctx.fillStyle = PALETTE.ink;
-    ctx.font = `900 12.5px ${FONT_MONO}`;
     ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFD43B';
+    ctx.font = `900 14px ${FONT_MONO}`;
     ctx.fillText(`${idx + 1}.`, rx, ry);
+
     ctx.fillStyle = k.spec.body;
-    ctx.fillRect(rx + 26, ry - 10, 12, 12);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.font = `${k.isPlayer ? 900 : 700} 12.5px ${FONT_DISPLAY}`;
-    ctx.fillText(`${k.spec.driver}${k.isPlayer ? ' (YOU)' : ''}`, rx + 46, ry);
+    ctx.fillRect(rx + 28, ry - 12, 14, 14);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `${k.isPlayer ? 900 : 700} 14px ${FONT_DISPLAY}`;
+    ctx.fillText(`${k.spec.driver}${k.isPlayer ? ' ★' : ''}`, rx + 50, ry);
+
     ctx.textAlign = 'right';
-    ctx.font = `700 12px ${FONT_MONO}`;
-    ctx.fillStyle = PALETTE.slate;
-    ctx.fillText(formatTime(k.finished ? k.finishTime : (k.estimatedFinishTime || state.raceTime)), rx + 290, ry);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = `700 14px ${FONT_MONO}`;
+    ctx.fillText(formatTime(k.finished ? k.finishTime : (k.estimatedFinishTime || state.raceTime)), rx + 318, ry);
   });
 
+  // Action buttons (y = 460..506, cleanly above the 224px player kart below!)
   for (const b of buildFinishHitboxes()) {
     const isHover = hitTest(b, hover.x, hover.y);
-    const fill = b.action === 'rematch' ? (isHover ? '#E85334' : PALETTE.vermilion)
-      : b.action === 'nextCircuit' ? (isHover ? '#2B6EC4' : PALETTE.cobalt)
-        : (isHover ? PALETTE.boneLight : PALETTE.cream);
-    drawEnamelCard(ctx, b.x, b.y, b.w, b.h, fill, PALETTE.ink);
-    ctx.fillStyle = b.action === 'menu' ? PALETTE.ink : PALETTE.cream;
-    ctx.font = `900 15px ${FONT_DISPLAY}`;
+    const fill =
+      b.action === 'rematch' ? (isHover ? '#FF6B1A' : '#FF5400')
+        : b.action === 'nextCircuit' ? (isHover ? '#2563EB' : PALETTE.blue)
+          : (isHover ? PALETTE.panelLight : PALETTE.panel);
+    drawPanel(ctx, b.x, b.y, b.w, b.h, fill, '#FFFFFF');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 16px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.fillText(b.action === 'rematch' ? 'REMATCH' : b.action === 'nextCircuit' ? 'NEXT CIRCUIT' : 'MENU', b.x + b.w * 0.5, b.y + 29);
   }

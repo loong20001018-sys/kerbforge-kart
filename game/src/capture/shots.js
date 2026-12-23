@@ -1,189 +1,255 @@
-// Deterministic screenshot presets (?shot=cover|grid|finish|variety), paused mid-action.
+// Deterministic screenshot presets (?shot=cover|grid|item|finish&seed=1).
+// Each preset pauses on a centered, grounded chase-cam frame with zero HUD/kart overlap.
 
-import { sampleAtS, wrapS } from '../track/spline.js';
-import { projectPointToTrack } from '../track/geometry.js';
-import { spawnFinishConfetti } from '../sim/race.js';
+import { CANVAS_H, CANVAS_W, SEGMENT_LEN } from '../config.js';
+import { wrapZ } from '../road/segments.js';
+import { spawnConfetti } from '../sim/raceState.js';
 
-export function applyShotPreset(state, shotName, loadRace) {
+export function applyShotPreset(state, shotName, loadRaceFn) {
   if (!shotName) return false;
   const key = String(shotName).toLowerCase();
-  if (key === 'cover') { stageCoverShot(state, loadRace); return true; }
-  if (key === 'grid') { stageGridShot(state, loadRace); return true; }
-  if (key === 'finish') { stageFinishShot(state, loadRace); return true; }
-  if (key === 'variety') { stageVarietyShot(state, loadRace); return true; }
+  if (key === 'cover') { stageCoverShot(state, loadRaceFn); return true; }
+  if (key === 'grid') { stageGridShot(state, loadRaceFn); return true; }
+  if (key === 'item') { stageItemShot(state, loadRaceFn); return true; }
+  if (key === 'finish') { stageFinishShot(state, loadRaceFn); return true; }
   return false;
 }
 
-function placeKartAt(kart, spline, s, lateral, o = {}) {
-  const pose = sampleAtS(spline, s);
-  kart.x = pose.x + pose.nx * lateral;
-  kart.y = pose.y + pose.ny * lateral;
-  kart.heading = pose.heading + (o.headingOffset || 0);
-  kart.speed = o.speed ?? 215;
-  kart.vx = Math.cos(kart.heading) * kart.speed;
-  kart.vy = Math.sin(kart.heading) * kart.speed;
-  kart.proj = projectPointToTrack(spline, kart.x, kart.y, -1);
-  kart.lastS = kart.proj.s;
-  kart.lap = o.lap ?? 2;
-  kart.distanceTraveled = (kart.lap - 1) * spline.totalLength + wrapS(s, spline.totalLength);
-  Object.assign(kart, {
-    temper: o.temper ?? 1, drifting: Boolean(o.drifting), slipAngle: o.slipAngle ?? 0,
-    steerVisual: o.steerVisual ?? 0, spinTimer: o.spinTimer ?? 0, spinAngle: o.spinAngle ?? 0,
-    shieldTimer: o.shieldTimer ?? 0, shieldHits: o.shieldHits ?? 0, shieldTier: o.shieldTier ?? 0,
-    orbitalAngle: o.orbitalAngle ?? 0.6, jetTimer: o.jetTimer ?? 0, jetTier: o.jetTier ?? 0,
-    invincibleTimer: o.invincibleTimer ?? 0, heldItem: o.heldItem ?? null, forgeFlash: o.forgeFlash ?? 0,
+function stageCoverShot(state, loadRaceFn) {
+  // Apex Bay (Forward) segment 402: gentle downhill right-banked exit approaching glowing crate row (424)
+  // & banner arch (408). Road stays centered; player rides cleanly on the glowing LEFT high-bank strip
+  // (wheels & shadow firmly on asphalt/bank) with 4 big readable rivals ahead (nearest >= 90px wide,
+  // one rival clearly visible mid-360° spin), inner apex shortcut visible, grandstands & mountains!
+  loadRaceFn(0, false, 0);
+  state.mode = 'racing';
+  state.paused = true;
+  state.raceTime = 34.86;
+  state.elapsed = 1.6;
+  state.goBannerTimer = 0;
+
+  const { track, karts } = state;
+  const len = track.trackLength;
+  const player = karts.find((k) => k.isPlayer);
+  const rivals = karts.filter((k) => !k.isPlayer);
+
+  const playerZ = 402 * SEGMENT_LEN;
+  Object.assign(player, {
+    z: playerZ,
+    x: -0.54, // cleanly inside glowing LEFT high-bank Surge lane (-0.42..-0.96), wheels 100% on asphalt!
+    speed: 12600,
+    lap: 2,
+    lapStartTime: 18.2,
+    bestLapTime: 18.2,
+    distanceTraveled: len + playerZ,
+    rank: 2,
+    surgeTier: 3,
+    surgeCharge: 1.0,
+    bankLine: 'high_bank',
+    drifting: true,
+    driftDir: 1,
+    driftVisual: 0.85,
+    steerVisual: 0.72,
+    boostTimer: 0.75,
+    boostAmount: 2600,
+    heldItem: { id: 'bolt', tier: 3 },
   });
-}
 
-function kartById(karts, id) {
-  return karts.find((k) => k.spec.id === id);
-}
-
-function stageCoverShot(state, loadRace) {
-  // Mid-frame Foundry S exit (x≈524, y≈247) just past brake chevrons, visibly triggering hex crate,
-  // gantry directly in sightline below; all 8 karts well separated (>=2.5x kart length), alternating hues.
-  loadRace(0, false, 0);
-  state.mode = 'racing'; state.paused = true; state.raceTime = 29.42; state.elapsed = 1.4; state.goBannerTimer = 0;
-  const { spline, zones } = state.track;
-  const totalLen = spline.totalLength;
-  const z = zones[4]; // Foundry S (mid-frame sweeping exit)
-  const crate = state.crates[4];
-  const player = kartById(state.karts, 'rossi'); // Vermilion (warm)
-
-  const playerS = wrapS(crate.s - 12, totalLen);
-  placeKartAt(player, spline, playerS, 6, { lap: 2, temper: 3, drifting: true, slipAngle: -0.32, steerVisual: -0.75, speed: 224, heldItem: { id: 'bolt', tier: 3 }, forgeFlash: 0.4 });
-  player.rank = 2; player.bestLapTime = 17.84; player.lapStartTime = 17.84;
-
-  // Alternate cool/warm liveries around full circuit with >= 165px arc spacing
-  const lead = kartById(state.karts, 'sato'); // Cobalt (cool) in P1 ahead
-  placeKartAt(lead, spline, wrapS(playerS + 175, totalLen), -8, { lap: 2, temper: 2, spinTimer: 0.9, spinAngle: 0.85, speed: 145 });
-  lead.rank = 1; lead.distanceTraveled = player.distanceTraveled + 175;
-
-  const pack = [
-    ['vance', -195, -12, 2, { drifting: true, slipAngle: -0.22 }],            // Forest (cool) P3
-    ['moretti', -440, 12, 3, { jetTimer: 0.9, jetTier: 2 }],                   // Ochre (warm) P4
-    ['okafor', -760, -10, 2, {}],                                              // Teal (cool) P5
-    ['alvarez', -1120, 12, 1, {}],                                             // Terracotta (warm) P6
-    ['lindqvist', -1540, -10, 2, { shieldTimer: 5, shieldHits: 1, shieldTier: 2 }], // Slate (cool) P7
-    ['moreau', -2080, 10, 1, {}],                                              // Plum (cool) P8
+  // 4 distinct colorful rivals ahead at punchy, readable depths (nearest ~128px wide, P1 mid-spin clearly visible!)
+  const placements = [
+    { dz: 7 * SEGMENT_LEN, x: 0.22, rank: 1, spin: true, boost: false },     // P1 mid-spin ahead (~128px wide!)
+    { dz: 12 * SEGMENT_LEN, x: -0.42, rank: 3, spin: false, boost: true },   // Mid-close carving high bank (~92px wide)
+    { dz: 18 * SEGMENT_LEN, x: 0.56, rank: 4, spin: false, boost: false },   // Diving low inner apex shortcut (~68px wide)
+    { dz: 25 * SEGMENT_LEN, x: -0.10, rank: 5, spin: false, boost: false },  // Right beside exit crate row (seg 424)!
+    { dz: -12 * SEGMENT_LEN, x: 0.35, rank: 6, spin: false, boost: false },
+    { dz: -26 * SEGMENT_LEN, x: -0.30, rank: 7, spin: false, boost: false },
+    { dz: -44 * SEGMENT_LEN, x: 0.12, rank: 8, spin: false, boost: false },
   ];
-  pack.forEach(([id, ds, lat, temper, extra], idx) => {
-    const k = kartById(state.karts, id);
-    placeKartAt(k, spline, wrapS(playerS + ds, totalLen), lat, { lap: 2, temper, ...extra });
-    k.rank = idx + 3;
+  rivals.forEach((r, idx) => {
+    const p = placements[idx];
+    r.z = wrapZ(playerZ + p.dz, len);
+    r.x = p.x;
+    r.speed = p.spin ? 5800 : 10800;
+    r.lap = 2;
+    r.rank = p.rank;
+    r.distanceTraveled = len + playerZ + p.dz;
+    r.bankLine = p.x < -0.42 ? 'high_bank' : p.x > 0.42 ? 'low_apex' : 'neutral';
+    r.surgeTier = (idx % 3) + 1;
+    if (p.spin) {
+      r.spinDuration = 0.72;
+      r.spinTimer = 0.42;
+      r.spinAngle = Math.PI * 0.85;
+    }
+    if (p.boost) {
+      r.boostTimer = 0.8;
+      r.boostAmount = 2200;
+    }
   });
 
-  // Compact segmented Tier III Triple Homing Bolts arcing cleanly from hero to P1 lead
-  for (const [ds, lat] of [[68, -14], [108, 12], [140, -3]]) {
-    const pose = sampleAtS(spline, wrapS(playerS + ds, totalLen));
-    const trail = [];
-    for (let k = 5; k >= 0; k--) {
-      const tp = sampleAtS(spline, wrapS(pose.s - k * 10, totalLen));
-      trail.push({ x: tp.x + tp.nx * lat * (1 - k * 0.08), y: tp.y + tp.ny * lat * (1 - k * 0.08) });
-    }
-    state.hazards.bolts.push({ ownerIndex: player.index, tier: 3, x: pose.x + pose.nx * lat, y: pose.y + pose.ny * lat, heading: pose.heading, speed: 650, homing: 4.8, radius: 11, rings: 3, life: 1.5, trail });
-  }
-
-  state.fx.rings.push(
-    { x: lead.x, y: lead.y, r: 30, maxR: 48, color: '#D94326', accent: '#F2C14E', rings: 3, life: 0.25, maxLife: 0.35 },
-    { x: crate.x, y: crate.y, r: 24, maxR: 44, color: '#D94326', accent: '#F2C14E', rings: 3, life: 0.28, maxLife: 0.4 },
+  // Compact glowing Tier-III Bolt streaking cleanly along left-center toward rivals (not overlapping rival body)
+  state.hazards.bolts.push(
+    { ownerIndex: player.index, tier: 3, z: wrapZ(playerZ + 9.5 * SEGMENT_LEN, len), x: -0.08, speed: 19600, homing: 3.6, life: 2.0 },
   );
-  for (let i = 0; i < 16; i++) {
-    const back = 14 + i * 3.0;
-    const spread = (i % 2 === 0 ? 1 : -1) * (4 + (i % 4) * 3.2);
+
+  // Drift tire smoke + glowing neon-amber/cyan bank sparks anchored to the player's actual screen X
+  const cx = CANVAS_W * 0.5 + Math.max(-185, Math.min(185, player.x * 0.45 * 440 + 12));
+  const cy = CANVAS_H - 96;
+  for (let i = 0; i < 14; i++) {
     state.fx.particles.push({
-      kind: 'spark',
-      x: player.x - Math.cos(player.heading) * back - Math.sin(player.heading) * spread,
-      y: player.y - Math.sin(player.heading) * back + Math.cos(player.heading) * spread,
-      vx: 0, vy: 0, size: 4.2 + (i % 3),
-      color: i % 3 === 0 ? '#D94326' : i % 3 === 1 ? '#F2C14E' : '#FAF6EC', life: 0.24, maxLife: 0.28,
+      kind: 'smoke',
+      x: cx + (i % 2 === 0 ? -78 : 80) + (i - 7) * 4,
+      y: cy + 16 + (i % 4) * 4,
+      vx: 0, vy: 0,
+      size: 12 + (i % 4) * 3.5,
+      color: '#FFFFFF',
+      life: 0.25, maxLife: 0.34,
     });
   }
-  Object.assign(state.hud, {
-    cornerName: z.name, cornerTimer: 3, gradeText: 'EARLY BRAKE', gradeSub: 'TEMPER III MAX',
-    gradeColor: '#D94326', gradeTimer: 3, itemAlert: 'BOLT III FORGED!', itemAlertTimer: 3,
-  });
+  for (let i = 0; i < 22; i++) {
+    state.fx.particles.push({
+      kind: 'spark',
+      x: cx - 82 - (i % 5) * 12 + (i % 3) * 7,
+      y: cy + 12 - (i % 6) * 12,
+      vx: 0, vy: 0,
+      size: 5.5 + (i % 3) * 1.6,
+      color: i % 3 === 0 ? '#00E5FF' : i % 2 === 0 ? '#FFB703' : '#FF5400',
+      life: 0.24, maxLife: 0.3,
+    });
+  }
+
+  state.hud.banner = 'HIGH BANK · SURGE III!';
+  state.hud.bannerColor = '#FF5400';
+  state.hud.bannerTimer = 3.0;
 }
 
-function stageGridShot(state, loadRace) {
-  // Real wide-pitched grid (row pitch 66px, player in P4 -> POS 4/8 matches grid slot)
-  loadRace(0, false, 0);
-  state.mode = 'racing'; state.paused = true; state.countdownTimer = 0; state.goBannerTimer = 0.9; state.raceTime = 0; state.elapsed = 0.5;
+function stageGridShot(state, loadRaceFn) {
+  // 8 distinct karts staggered cleanly under checkered start gantry, GO! + launch flames, grandstands
+  loadRaceFn(0, false, 0);
+  state.mode = 'racing';
+  state.paused = true;
+  state.countdownTimer = 0;
+  state.goBannerTimer = 0.95;
+  state.raceTime = 0;
+  state.elapsed = 0.6;
+  for (const k of state.karts) {
+    k.boostTimer = 0.65;
+    k.boostAmount = 1800;
+    k.speed = 3200;
+  }
 }
 
-function stageFinishShot(state, loadRace) {
-  loadRace(0, false, 0);
-  state.mode = 'finished'; state.paused = true; state.raceTime = 54.68; state.elapsed = 2.0;
-  const { spline } = state.track;
-  const player = kartById(state.karts, 'rossi');
+function stageItemShot(state, loadRaceFn) {
+  // Redrock Surge (Forward) segment 264: gentle canyon bank exit approaching exit crates (282)
+  // with player cleanly ON asphalt (x=0.22), road centered in frame, left boost-chevron apex shortcut
+  // visible beside road, 3 compact glowing Tier-III bolts streaking toward 4 visible rivals, SURGE III!
+  loadRaceFn(2, false, 1); // Redrock Surge, Cobalt Surge kart
+  state.mode = 'racing';
+  state.paused = true;
+  state.raceTime = 41.24;
+  state.elapsed = 1.8;
+  state.goBannerTimer = 0;
 
-  placeKartAt(player, spline, 20, -6, { lap: 3, temper: 3, speed: 265, jetTimer: 1.2, jetTier: 3, invincibleTimer: 1.2 });
-  Object.assign(player, { finished: true, finishTime: 54.68, bestLapTime: 17.42, lapStartTime: 36.8, rank: 1 });
-  player.stats = { earlyGrades: 11, cleanGrades: 5, lateGrades: 1, temperUpgrades: 12, pickups: 11, itemsUsed: 11, itemsForged: { 1: 1, 2: 4, 3: 6 } };
+  const { track, karts } = state;
+  const len = track.trackLength;
+  const player = karts.find((k) => k.isPlayer);
+  const rivals = karts.filter((k) => !k.isPlayer);
 
-  const order = ['sato', 'moretti', 'vance', 'alvarez', 'okafor', 'lindqvist', 'moreau'];
-  const behind = [-82, -162, -248, -345, -455, -585, -730];
-  const lats = [14, -14, 12, -12, 14, -10, 8];
-  const rivals = order.map((id, idx) => {
-    const r = kartById(state.karts, id);
-    placeKartAt(r, spline, wrapS(behind[idx], spline.totalLength), lats[idx], { lap: 3, temper: (idx % 3) + 1, speed: 220 });
-    r.rank = idx + 2; r.finished = idx === 0; r.finishTime = 54.68 + (idx + 1) * 0.62; r.estimatedFinishTime = r.finishTime;
-    return r;
+  const playerZ = 264 * SEGMENT_LEN;
+  Object.assign(player, {
+    z: playerZ,
+    x: 0.22, // firmly ON the canyon asphalt (never on orange dirt!)
+    speed: 12200,
+    lap: 2,
+    lapStartTime: 22.1,
+    bestLapTime: 19.4,
+    distanceTraveled: len + playerZ,
+    rank: 3,
+    surgeTier: 3,
+    surgeCharge: 1.0,
+    drifting: false,
+    boostTimer: 0.6,
+    boostAmount: 2200,
+    shieldTimer: 5.5,
+    shieldHits: 2,
+    shieldTier: 3,
+    heldItem: { id: 'bolt', tier: 3 },
   });
-  state.standings = [player, ...rivals];
-  spawnFinishConfetti(state);
-  state.hud.cornerName = 'FINISH STRAIGHT'; state.hud.cornerTimer = 3;
-}
 
-function stageVarietyShot(state, loadRace) {
-  // Cava Azzurra (Quarry Slate, Reverse): Lap 3/3, tier-consistent TEMPER III + PULSE III.
-  // Item clashes distributed across 4 separate sectors (zero pile-up on Sluice Chicane).
-  loadRace(3, true, 2); // Player = Forest Mint (C. Vance)
-  state.mode = 'racing'; state.paused = true; state.raceTime = 46.15; state.elapsed = 1.9; state.goBannerTimer = 0;
-  const { spline, zones } = state.track;
-  const totalLen = spline.totalLength;
-  const player = kartById(state.karts, 'vance');
-
-  // Sector A (top-center Ledge Sweep): Player with Tier III Orbital Shield + TEMPER III + PULSE III
-  const heroS = wrapS(zones[4].apexS + 18, totalLen);
-  placeKartAt(player, spline, heroS, -6, {
-    lap: 3, temper: 3, drifting: true, slipAngle: 0.24,
-    shieldTimer: 6.4, shieldHits: 2, shieldTier: 3, orbitalAngle: 0.85,
-    heldItem: { id: 'pulse', tier: 3 },
-  });
-  player.rank = 3; player.bestLapTime = 18.12; player.lapStartTime = 36.2;
-
-  // Spread all 7 rivals across distinct sectors (>= 110px separation, alternating warm/cool hues)
-  const specs = [
-    ['rossi', zones[5].apexS + 15, -10, 1, { temper: 2, jetTimer: 1.1, jetTier: 2 }],    // P1 (Chisel Hairpin)
-    ['sato', zones[6].apexS - 80, 12, 2, { temper: 3 }],                                  // P2 (approaching Tar barrier)
-    ['moretti', zones[7].apexS + 110, 10, 4, { temper: 2, spinTimer: 0.8, spinAngle: 0.9 }], // P4 (lower-right Pulse hit)
-    ['okafor', zones[7].apexS - 10, -10, 5, { temper: 3 }],                               // P5 (lower-right Pulse caster)
-    ['alvarez', zones[1].apexS + 85, 10, 6, { temper: 1 }],                               // P6 (left Magnet target)
-    ['lindqvist', zones[1].apexS - 65, -10, 7, { temper: 2 }],                            // P7 (left Magnet caster)
-    ['moreau', zones[2].apexS + 30, 8, 8, { temper: 1 }],                                 // P8 (top-left)
+  // 4 rivals cleanly visible ahead at readable widths (nearest ~104px wide!)
+  const ahead = [
+    { dz: 10 * SEGMENT_LEN, x: -0.34, rank: 1, spin: false }, // ~104px wide
+    { dz: 15 * SEGMENT_LEN, x: 0.36, rank: 2, spin: true },   // ~78px wide mid-spin!
+    { dz: 21 * SEGMENT_LEN, x: -0.58, rank: 4, spin: false }, // diving left apex shortcut!
+    { dz: 28 * SEGMENT_LEN, x: 0.10, rank: 5, spin: false },
+    { dz: -10 * SEGMENT_LEN, x: -0.25, rank: 6, spin: false },
+    { dz: -24 * SEGMENT_LEN, x: 0.30, rank: 7, spin: false },
+    { dz: -40 * SEGMENT_LEN, x: 0.05, rank: 8, spin: false },
   ];
-  const byId = {};
-  for (const [id, s, lat, rank, extra] of specs) {
-    const k = kartById(state.karts, id);
-    placeKartAt(k, spline, wrapS(s, totalLen), lat, { lap: 3, ...extra });
-    k.rank = rank;
-    byId[id] = k;
-  }
-
-  // Sector B (Cobalt Basin right straight): Tier III Tar Barrier cleanly placed across road
-  const tarPose = sampleAtS(spline, wrapS(zones[6].apexS - 20, totalLen));
-  for (let i = -1; i <= 1; i++) {
-    state.hazards.tars.push({ ownerIndex: player.index, tier: 3, x: tarPose.x + tarPose.nx * i * 22, y: tarPose.y + tarPose.ny * i * 22, radius: 21, rings: 3, life: 12, armDelay: 0 });
-  }
-
-  // Sector C (Quarry Drop lower-right): Clamped thin-stroke Mega Pulse III ring (r=96 -> 15% screen width)
-  state.hazards.pulses.push({ x: byId.okafor.x, y: byId.okafor.y, r: 96, maxR: 112, color: '#1E5AA8', accent: '#F2C14E', rings: 3, life: 0.32, maxLife: 0.48 });
-
-  // Sector D (Derrick Loop left side): Magnet Forge Snatch beam linking lindqvist -> alvarez
-  state.hazards.beams.push({ fromX: byId.lindqvist.x, fromY: byId.lindqvist.y, toX: byId.alvarez.x, toY: byId.alvarez.y, color: '#7A3254', tier: 3, life: 0.42, maxLife: 0.55 });
-
-  Object.assign(state.hud, {
-    cornerName: zones[4].name, cornerTimer: 3, gradeText: 'EARLY BRAKE', gradeSub: 'TEMPER III MAX', gradeColor: '#D94326', gradeTimer: 3,
+  rivals.forEach((r, idx) => {
+    const a = ahead[idx];
+    r.z = wrapZ(playerZ + a.dz, len);
+    r.x = a.x;
+    r.speed = 10400;
+    r.lap = 2;
+    r.rank = a.rank;
+    r.distanceTraveled = len + playerZ + a.dz;
+    if (a.spin) { r.spinDuration = 0.72; r.spinTimer = 0.44; r.spinAngle = Math.PI * 0.85; }
   });
+
+  // 3 sleek compact Tier-III Homing Bolts in staggered formation streaking toward rivals (never hiding them)
+  state.hazards.bolts.push(
+    { ownerIndex: player.index, tier: 3, z: wrapZ(playerZ + 6 * SEGMENT_LEN, len), x: -0.22, speed: 19600, homing: 3.6, life: 2.4 },
+    { ownerIndex: player.index, tier: 3, z: wrapZ(playerZ + 8.5 * SEGMENT_LEN, len), x: 0.04, speed: 19600, homing: 3.6, life: 2.4 },
+    { ownerIndex: player.index, tier: 3, z: wrapZ(playerZ + 11 * SEGMENT_LEN, len), x: 0.22, speed: 19600, homing: 3.6, life: 2.4 },
+  );
+
+  state.hud.warningActive = true;
+  state.hud.warningSide = -0.88;
+  state.hud.banner = 'TRIPLE BOLT III LOCK!';
+  state.hud.bannerColor = '#FF3B30';
+  state.hud.bannerTimer = 3.0;
+}
+
+function stageFinishShot(state, loadRaceFn) {
+  loadRaceFn(0, false, 0);
+  state.mode = 'finished';
+  state.paused = true;
+  state.raceTime = 56.42;
+  state.elapsed = 2.1;
+
+  const { track, karts } = state;
+  const len = track.trackLength;
+  const player = karts.find((k) => k.isPlayer);
+  const rivals = karts.filter((k) => !k.isPlayer);
+
+  const finishZ = wrapZ(-3.5 * SEGMENT_LEN, len);
+  Object.assign(player, {
+    z: finishZ,
+    x: 0.0,
+    speed: 13600,
+    lap: 3,
+    finished: true,
+    finishTime: 56.42,
+    bestLapTime: 18.14,
+    lapStartTime: 38.0,
+    rank: 1,
+    surgeTier: 3,
+    jetTimer: 1.5,
+    jetBoost: 4200,
+    invincibleTimer: 1.5,
+    heldItem: null,
+  });
+  player.stats = { highBankTime: 24.5, lowApexTime: 6.2, surgeUpgrades: 11, miniTurbos: 14, pickups: 9, itemsUsed: 9, timesHit: 1, itemsByTier: { 1: 1, 2: 3, 3: 5 } };
+
+  rivals.forEach((r, idx) => {
+    r.z = wrapZ(finishZ + (idx < 2 ? (idx + 1) * 14 * SEGMENT_LEN : -(idx + 1) * 8 * SEGMENT_LEN), len);
+    r.x = idx % 2 === 0 ? -0.45 : 0.45;
+    r.lap = 3;
+    r.rank = idx + 2;
+    r.finished = idx === 0;
+    r.finishTime = 56.42 + (idx + 1) * 0.58;
+    r.estimatedFinishTime = r.finishTime;
+  });
+
+  state.standings = [player, ...rivals];
+  spawnConfetti(state);
 }
